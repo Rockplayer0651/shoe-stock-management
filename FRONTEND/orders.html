@@ -1,0 +1,103 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Orders - STOCKPILE</title>
+    <link rel="stylesheet" href="CSS/style.css">
+</head>
+<body>
+    <div class="container">
+        <header>
+            <h1>STOCKPILE</h1>
+            <nav>
+                <a href="index.html" class="nav-link">Home</a>
+                <a href="Dashboard.html" class="nav-link">Dashboard</a>
+                <a href="shoes.html" class="nav-link">Shoes</a>
+                <a href="orders.html" class="nav-link active">Orders</a>
+                <a href="production.html" class="nav-link">Production</a>
+                <a href="inventory.html" class="nav-link">Inventory</a>
+            </nav>
+        </header>
+
+        <main>
+            <div class="two-column">
+                <div class="glass-card">
+                    <h2>Create Order</h2>
+                    <form id="orderForm" onsubmit="createNewOrder(event)">
+                        <div class="form-group">
+                            <label>Order Number *</label>
+                            <input type="text" id="orderNo" required placeholder="ORD-001">
+                        </div>
+                        <div class="form-group">
+                            <label>Shoe Model *</label>
+                            <select id="orderShoe" required>
+                                <option value="">Select Shoe</option>
+                            </select>
+                        </div>
+                        <div class="form-group">
+                            <label>Number of Pairs *</label>
+                            <input type="number" id="targetPairs" required min="1" placeholder="100">
+                        </div>
+                        <button type="submit" class="btn btn-primary full-width">Create Order</button>
+                    </form>
+                </div>
+
+                <div class="glass-card">
+                    <h2>Orders List</h2>
+                    <div id="ordersList">Loading...</div>
+                </div>
+            </div>
+        </main>
+    </div>
+
+    <script src="js/api.js"></script>
+    <script>
+        async function loadOrders() {
+            const orders = await getAllOrders();
+            let html = '';
+            if (orders.length === 0) {
+                html = '<p style="color: var(--text-secondary);">No orders yet</p>';
+            } else {
+                orders.forEach(order => {
+                    const progress = order.target_pairs > 0 ? Math.round((order.completed_pairs / order.target_pairs) * 100) : 0;
+                    const statusClass = order.status === 'completed' ? 'success' : 'pending';
+                    html += `<div class="list-item"><div class="list-item-content"><strong>${order.order_no}</strong><p style="color: var(--text-secondary); font-size: 0.9rem;">${order.shoe_name} - ${order.target_pairs} pairs</p><div class="progress-bar"><div class="progress-fill" style="width: ${progress}%"></div></div><small style="color: var(--text-secondary);">${progress}%</small></div><span class="badge badge-${statusClass}">${order.status}</span></div>`;
+                });
+            }
+            document.getElementById('ordersList').innerHTML = html;
+        }
+
+        async function loadShoesForOrder() {
+            const shoes = await getAllShoes();
+            let html = '<option value="">Select Shoe</option>';
+            shoes.forEach(shoe => {
+                html += `<option value="${shoe.shoe_article_id}">${shoe.shoe_name}</option>`;
+            });
+            document.getElementById('orderShoe').innerHTML = html;
+        }
+
+        async function createNewOrder(event) {
+            event.preventDefault();
+            const data = {
+                order_no: document.getElementById('orderNo').value,
+                shoe_article_id: parseInt(document.getElementById('orderShoe').value),
+                target_pairs: parseInt(document.getElementById('targetPairs').value)
+            };
+            const success = await createOrder(data);
+            if (success) {
+                showAlert('Order created!', 'success');
+                document.getElementById('orderForm').reset();
+                loadOrders();
+            } else {
+                showAlert('Failed to create order', 'error');
+            }
+        }
+
+        document.addEventListener('DOMContentLoaded', () => {
+            loadOrders();
+            loadShoesForOrder();
+        });
+    </script>
+</body>
+</html>

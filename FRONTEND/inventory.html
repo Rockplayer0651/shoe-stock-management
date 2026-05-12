@@ -1,0 +1,298 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Inventory - STOCKPILE</title>
+    <link rel="stylesheet" href="CSS/style.css">
+</head>
+<body>
+    <div class="container">
+        <header>
+            <h1>STOCKPILE</h1>
+            <nav>
+                <a href="index.html" class="nav-link">Home</a>
+                <a href="Dashboard.html" class="nav-link">Dashboard</a>
+                <a href="shoes.html" class="nav-link">Shoes</a>
+                <a href="orders.html" class="nav-link">Orders</a>
+                <a href="production.html" class="nav-link">Production</a>
+                <a href="inventory.html" class="nav-link active">Inventory</a>
+            </nav>
+        </header>
+
+        <main>
+            <!-- Low Stock Alert -->
+            <div class="glass-card">
+                <h2>⚠️ Low Stock Alert</h2>
+                <div id="lowStockItems">Loading...</div>
+            </div>
+
+            <!-- Add Stock Form -->
+            <div class="glass-card">
+                <h2>📦 Add Inventory Stock</h2>
+                <form id="addStockForm">
+                    <div class="form-group">
+                        <label>Select Component *</label>
+                        <select id="componentSelect" required>
+                            <option value="">-- Choose Component --</option>
+                        </select>
+                    </div>
+                    <div class="form-group">
+                        <label>Quantity to Add *</label>
+                        <input type="number" id="quantityInput" required min="1" placeholder="Enter quantity">
+                    </div>
+                    <div class="form-group">
+                        <label>Reason</label>
+                        <input type="text" id="reasonInput" placeholder="e.g., New shipment, Return, etc.">
+                    </div>
+                    <div class="form-group">
+                        <label>Notes</label>
+                        <textarea id="notesInput" placeholder="Additional notes..."></textarea>
+                    </div>
+                    <button type="submit" class="btn btn-primary full-width">Add Stock</button>
+                </form>
+            </div>
+
+            <!-- Current Stock Levels -->
+            <div class="glass-card">
+                <h2>📊 Current Stock Levels</h2>
+                <div id="stockLevels">Loading...</div>
+            </div>
+
+            <!-- Recent Transactions -->
+            <div class="glass-card">
+                <h2>📝 Recent Transactions</h2>
+                <div id="transactions">Loading...</div>
+            </div>
+        </main>
+    </div>
+
+    <script src="js/api.js"></script>
+    <script>
+        let allComponents = [];
+
+        // Load all data on page load
+        document.addEventListener('DOMContentLoaded', async () => {
+            await loadComponents();
+            await loadLowStock();
+            await loadStockLevels();
+            await loadTransactions();
+        });
+
+        // Load all components for dropdown
+        async function loadComponents() {
+            try {
+                const shoes = await getAllShoes();
+                allComponents = [];
+                
+                for (const shoe of shoes) {
+                    const response = await fetch(`${API_URL}/shoes/${shoe.shoe_article_id}/components`);
+                    const result = await response.json();
+                    
+                    if (result.success && result.data) {
+                        result.data.forEach(comp => {
+                            allComponents.push({
+                                ...comp,
+                                shoe_name: shoe.shoe_name
+                            });
+                        });
+                    }
+                }
+                
+                populateComponentDropdown();
+            } catch (error) {
+                console.error('Error loading components:', error);
+            }
+        }
+
+        // Populate component dropdown
+        function populateComponentDropdown() {
+            const select = document.getElementById('componentSelect');
+            select.innerHTML = '<option value="">-- Choose Component --</option>';
+            
+            allComponents.forEach(comp => {
+                const option = document.createElement('option');
+                option.value = comp.component_id;
+                option.textContent = `${comp.shoe_name} - ${comp.component_name} (Current: ${comp.stock_level})`;
+                select.appendChild(option);
+            });
+        }
+
+        // Load low stock items
+        async function loadLowStock() {
+            try {
+                const lowStock = await getLowStockItems();
+                const container = document.getElementById('lowStockItems');
+                
+                if (!lowStock || lowStock.length === 0) {
+                    container.innerHTML = '<p style="color: var(--success);">✅ All items have sufficient stock</p>';
+                } else {
+                    let html = '<div style="display: grid; gap: 12px;">';
+                    lowStock.forEach(item => {
+                        html += `
+                            <div class="list-item">
+                                <div class="list-item-content">
+                                    <strong>${item.component_name}</strong>
+                                    <p style="color: var(--text-secondary); font-size: 0.9rem;">
+                                        ${item.shoe_name} | Stock: ${item.stock_level} ${item.unit_of_measurement} | Reorder at: ${item.reorder_level}
+                                    </p>
+                                </div>
+                                <span class="badge badge-danger">Low</span>
+                            </div>
+                        `;
+                    });
+                    html += '</div>';
+                    container.innerHTML = html;
+                }
+            } catch (error) {
+                document.getElementById('lowStockItems').innerHTML = '<p style="color: red;">Error loading low stock items</p>';
+            }
+        }
+
+        // Load stock levels
+        async function loadStockLevels() {
+            try {
+                const shoes = await getAllShoes();
+                const container = document.getElementById('stockLevels');
+                
+                if (!shoes || shoes.length === 0) {
+                    container.innerHTML = '<p>No shoes found</p>';
+                    return;
+                }
+                
+                let html = '<div style="display: grid; gap: 25px;">';
+                
+                for (const shoe of shoes) {
+                    const response = await fetch(`${API_URL}/shoes/${shoe.shoe_article_id}/components`);
+                    const result = await response.json();
+                    
+                    if (result.success && result.data && result.data.length > 0) {
+                        html += `
+                            <div style="border: 1px solid var(--border-color); border-radius: 8px; padding: 20px;">
+                                <h3 style="color: var(--primary); margin-bottom: 15px;">👟 ${shoe.shoe_name}</h3>
+                                <table style="width: 100%;">
+                                    <thead>
+                                        <tr>
+                                            <th>Component</th>
+                                            <th>Current Stock</th>
+                                            <th>Reorder Level</th>
+                                            <th>Status</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                        `;
+                        
+                        result.data.forEach(comp => {
+                            const isLow = parseFloat(comp.stock_level) <= parseFloat(comp.reorder_level);
+                            const statusBadge = isLow ? 
+                                '<span class="badge badge-danger">⚠️ Low</span>' : 
+                                '<span class="badge badge-success">✓ OK</span>';
+                            
+                            html += `
+                                <tr>
+                                    <td><strong>${comp.component_name}</strong></td>
+                                    <td>${comp.stock_level} ${comp.unit_of_measurement}</td>
+                                    <td>${comp.reorder_level} ${comp.unit_of_measurement}</td>
+                                    <td>${statusBadge}</td>
+                                </tr>
+                            `;
+                        });
+                        
+                        html += '</tbody></table></div>';
+                    }
+                }
+                
+                html += '</div>';
+                container.innerHTML = html || '<p>No components found</p>';
+                
+            } catch (error) {
+                document.getElementById('stockLevels').innerHTML = '<p style="color: red;">Error loading stock levels</p>';
+            }
+        }
+
+        // Load transactions
+        async function loadTransactions() {
+            try {
+                const transactions = await getInventoryTransactions();
+                const container = document.getElementById('transactions');
+                
+                if (!transactions || transactions.length === 0) {
+                    container.innerHTML = '<p style="color: var(--text-secondary);">No transactions yet</p>';
+                    return;
+                }
+                
+                let html = '<table style="width: 100%;"><thead><tr><th>Component</th><th>Type</th><th>Quantity</th><th>Reason</th><th>Date</th></tr></thead><tbody>';
+                
+                transactions.slice(0, 10).forEach(trans => {
+                    const date = new Date(trans.transaction_date).toLocaleDateString();
+                    const badgeClass = trans.transaction_type === 'add' ? 'success' : 'warning';
+                    
+                    html += `
+                        <tr>
+                            <td><strong>${trans.component_name}</strong></td>
+                            <td><span class="badge badge-${badgeClass}">${trans.transaction_type.toUpperCase()}</span></td>
+                            <td>${trans.quantity_changed}</td>
+                            <td>${trans.reason || '-'}</td>
+                            <td>${date}</td>
+                        </tr>
+                    `;
+                });
+                
+                html += '</tbody></table>';
+                container.innerHTML = html;
+                
+            } catch (error) {
+                document.getElementById('transactions').innerHTML = '<p style="color: red;">Error loading transactions</p>';
+            }
+        }
+
+        // Handle form submission
+        document.getElementById('addStockForm').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            
+            const componentId = document.getElementById('componentSelect').value;
+            const quantity = document.getElementById('quantityInput').value;
+            const reason = document.getElementById('reasonInput').value;
+            const notes = document.getElementById('notesInput').value;
+            
+            if (!componentId || !quantity) {
+                showAlert('Please select a component and enter quantity', 'error');
+                return;
+            }
+            
+            const data = {
+                component_id: parseInt(componentId),
+                transaction_type: 'add',
+                quantity_changed: parseFloat(quantity),
+                reason: reason || 'Stock addition',
+                notes: notes || ''
+            };
+            
+            try {
+                const response = await fetch(`${API_URL}/inventory/transactions`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(data)
+                });
+                
+                const result = await response.json();
+                
+                if (result.success) {
+                    showAlert('✓ Stock added successfully!', 'success');
+                    document.getElementById('addStockForm').reset();
+                    
+                    // Reload all data
+                    await loadComponents();
+                    await loadLowStock();
+                    await loadStockLevels();
+                    await loadTransactions();
+                } else {
+                    showAlert('✗ Error: ' + (result.error || 'Unknown error'), 'error');
+                }
+            } catch (error) {
+                showAlert('Error: ' + error.message, 'error');
+            }
+        });
+    </script>
+</body>
+</html>
